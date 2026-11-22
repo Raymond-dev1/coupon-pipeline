@@ -1,7 +1,325 @@
-# coupon-pipeline
-A centralized management for referral and discount codes .
+# Coupon Pipeline
 
-# How this works
-I am using a typeform submission to my webhhok, referral/webhook for crreating referral codes, 
-typeform collects first name and email , sends to my webhook, run the code genration and db updates , and email the user the code in real time, user dosent contact the server in any form, typeform also validates the form
+A small service that turns Typeform submissions into unique referral codes and emails them to the user automatically.
 
+---
+
+## What this project does
+
+When someone fills out a referral form, this service:
+
+1. Receives the submission from Typeform.
+2. Generates a unique referral code.
+3. Saves the user and their code in a database.
+4. Emails the code to the user.
+
+The user never has to contact the server, log in, or wait on a page. Typeform handles the form and its validation; this service handles everything after the submission.
+
+## Why it is useful
+
+- **No manual work.** Codes are generated and sent without anyone copying data around.
+- **Real time.** The user gets their code right after submitting the form.
+- **Safe to retry.** Duplicate submissions are detected with an idempotency key, so a retry does not create a second record or a second code.
+- **Reliable.** Emails are processed in a background queue with automatic retries instead of blocking the request.
+
+---
+
+## How it works
+
+```mermaid
+flowchart LR
+  TF[Typeform form] -->|POST /api/referral/webhook| API[Express API]
+  API -->|add create-referral-code job| Q[(Redis queue)]
+  Q --> W1[Worker: create-referral-code]
+  W1 -->|save user + code| DB[(MongoDB)]
+  W1 -->|add send-referral-code job| Q
+  Q --> W2[Worker: send-referral-code]
+  W2 -->|send email| R[Resend]
+  W2 -->|mark as emailed| DB
+```
+
+In plain terms:
+
+1. Typeform calls our **webhook** with the form data.
+2. The API adds a job to a **queue** (BullMQ on Redis) and returns `200` immediately, so Typeform does not wait.
+3. A **worker** picks up the job, generates a code, saves the user, and queues a second job.
+4. The second job sends the code by email through **Resend**.
+
+A "webhook" is just an HTTP endpoint that another system calls for you. A "worker" is a separate process that does the slow work outside the request.
+
+---
+
+## Tech stack
+
+| Layer | Technology |
+| --- | --- |
+| Language | TypeScript (ESM) |
+| Runtime | Node.js 20+ |
+| API | Express 5 |
+| Database | MongoDB via Mongoose |
+| Queue | BullMQ with Redis |
+| Email | Resend |
+| Package manager | pnpm |
+
+---
+
+## Project structure
+
+```
+src/
+  index.ts              API entry point (starts HTTP server)
+  config/
+    env.ts              Loads environment variables first
+    db.config.ts        Connects to MongoDB
+  routes/
+    index.routes.ts     Combines route modules
+    webhook.routes.ts   POST /referral/webhook
+  controller/           Reserved for request handlers
+  middleware/           Reserved for middleware (validation, signatures)
+  services/
+    referral.service.ts Creates codes and handles duplicates
+    mail.service.ts     Sends the referral email
+  lib/
+    redis.ts            Redis connection
+    queue.ts            BullMQ email queue
+    mailer.ts           Resend client wrapper
+  workers/
+    email.worker.ts     Processes queued jobs
+  models/
+    users.models.ts     User schema
+    code.models.ts      Discount code schema (reserved)
+  utils/
+    code.ts             Referral code generator
+  __tests__/            Unit tests
+```
+
+The API and the worker are **two separate processes**. You can scale, restart, or deploy them independently.
+
+---
+
+## Prerequisites
+
+- Node.js 20 or newer
+- pnpm (`corepack enable` is the easiest way)
+- A Redis instance (local or hosted)
+- A MongoDB database (for example, MongoDB Atlas)
+- A Resend API key
+
+---
+
+## Environment variables
+
+Create a `.env` file in the project root. Never commit it.
+
+| Variable | Required | Description | Example |
+| --- | --- | --- | --- |
+| `PORT` | Yes (local) | Port the API listens on. Render sets this automatically. | `4000` |
+| `DATABASE_URL` | Yes | MongoDB connection string. | `mongodb+srv://user:pass@cluster.mongodb.net/coupon-pipeline` |
+| `REDIS_URL` | Yes | Redis URL used by BullMQ. | `redis://127.0.0.1:6379` |
+| `RESEND_API_KEY` | Yes | API key for sending email. | `re_xxxxxxxx` |
+
+Example `.env` (use your own values):
+
+```dotenv
+PORT=4000
+DATABASE_URL=mongodb+srv://user:password@cluster.mongodb.net/coupon-pipeline
+REDIS_URL=redis://127.0.0.1:6379
+RESEND_API_KEY=re_xxxxxxxx
+```
+
+On Render, set these in the service's **Environment** tab instead of using a file.
+
+---
+
+## Run locally
+
+1. **Install dependencies**
+
+   ```bash
+   pnpm install
+   ```
+
+2. **Start Redis**
+
+   ```bash
+   # macOS / Linux with Redis installed
+   redis-server
+
+   # or as a background service (Ubuntu)
+   sudo systemctl start redis-server
+
+   # check it is up
+   redis-cli ping   # should print PONG
+   ```
+
+3. **Create `.env`** with the variables listed above.
+
+4. **Start the API**
+
+   ```bash
+   pnpm dev
+   ```
+
+   You should see:
+
+   ```
+   MongoDB connected successfully
+   Redis connected
+   Server is running on 4000
+   ```
+
+5. **Start the worker** in a second terminal:
+
+   ```bash
+   node --env-file=.env --import tsx src/workers/email.worker.ts
+   ```
+
+   `--env-file` loads `.env` before the worker's modules run, so `REDIS_URL` and `RESEND_API_KEY` are available.
+
+> The worker is designed to run as its own process. See [Known limitations](#known-limitations--roadmap) for what the worker entrypoint still needs.
+
+---
+
+## API reference
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/` | Simple sanity check. |
+| `GET` | `/health` | Health check for monitoring and Render. |
+| `POST` | `/api/referral/webhook` | Receives a referral submission. |
+
+### `POST /api/referral/webhook`
+
+Request body:
+
+```json
+{
+  "firstname": "Ada",
+  "email": "ada@example.com",
+  "idempotencyKey": "form-response-123"
+}
+```
+
+Example request:
+
+```bash
+curl -X POST http://localhost:4000/api/referral/webhook \
+  -H "Content-Type: application/json" \
+  -d '{"firstname":"Ada","email":"ada@example.com","idempotencyKey":"form-response-123"}'
+```
+
+Response (`200`):
+
+```json
+{ "message": "Webhook received successfully" }
+```
+
+> The `200` only confirms receipt. The code generation and email happen asynchronously in the worker, so check the worker logs to confirm processing.
+
+---
+
+## How codes and duplicates are handled
+
+- **Code format:** a random 6-character alphanumeric code, generated with Node's cryptographically secure `crypto.getRandomValues`.
+- **One code per email:** `email` is unique in the database.
+- **Idempotency:** `idempotent_key` is unique. If the same submission arrives twice (for example, because Typeform retried), the second job is treated as a duplicate and does not create a new user.
+- **One email per user:** `referral_email_sent` is flipped to `true` after the email is sent, so a retried job does not send a second email.
+
+**Recommendation:** use Typeform's `form_response.token` as the `idempotencyKey`. It stays the same across Typeform retries of the same submission. See the roadmap for the adapter that maps the Typeform payload to this shape.
+
+---
+
+## Data model
+
+`users` collection (active):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `firstname` | String | Required |
+| `email` | String | Required, unique |
+| `referral_code` | String | Unique |
+| `idempotent_key` | String | Required, unique |
+| `referral_email_sent` | Boolean | Defaults to `false` |
+| `count` | Number | Reserved |
+| `createdAt`, `updatedAt` | Date | Added automatically |
+
+`discount_code` (in `code.models.ts`) is reserved for future discount-code support and is not used yet.
+
+---
+
+## Scripts
+
+| Command | What it does |
+| --- | --- |
+| `pnpm dev` | Runs the API with hot reload. |
+| `pnpm build` | Compiles TypeScript into `dist/`. |
+| `pnpm start` | Runs the compiled API (`node dist/index.js`). |
+| `pnpm test` | Runs the unit tests with Jest. |
+
+---
+
+## Deployment on Render
+
+The API and the worker run as two separate Render services, both connected to a hosted Redis instance and MongoDB Atlas.
+
+### 1. Redis
+
+Create a **Render Key Value** instance (or another managed Redis). Copy its internal `REDIS_URL` (use `rediss://...` if TLS is enabled).
+
+### 2. Web service (API)
+
+- **Build command:** `pnpm install --frozen-lockfile && pnpm build`
+- **Start command:** `pnpm start`
+- **Health check path:** `/health`
+- **Environment:** `DATABASE_URL`, `REDIS_URL`, `RESEND_API_KEY` (`PORT` is set by Render)
+
+### 3. Background worker
+
+Create a **Background Worker** service from the same repository:
+
+- **Build command:** `pnpm install --frozen-lockfile && pnpm build`
+- **Start command:** `node dist/workers/email.worker.js`
+- **Environment:** `DATABASE_URL`, `REDIS_URL`, `RESEND_API_KEY`
+- No port is needed for a background worker.
+
+### Notes
+
+- Allow Render's outbound IPs in MongoDB Atlas (or `0.0.0.0/0` for testing).
+- The API and worker must use the **same** `REDIS_URL`, or the worker will not see the jobs.
+- The worker needs a MongoDB connection to process jobs. Check the roadmap before deploying it on its own.
+
+---
+
+## Testing
+
+Run the unit tests:
+
+```bash
+pnpm test
+```
+
+Manual end-to-end check (with the API and worker both running):
+
+1. `curl http://localhost:4000/health` → should return `{"status":"ok", ...}`.
+2. Send a webhook request with the `curl` example above.
+3. Check the API logs for `Referral code job added to queue`.
+4. Check the worker logs for `createReferralCode job processed`, `sendReferralCode job processed`, and `Email sent`.
+5. Check MongoDB for the saved user, and check the inbox for the email.
+
+---
+
+## Known limitations / roadmap
+
+- **Typeform payload adapter is pending.** The webhook currently expects a flat body: `{ firstname, email, idempotencyKey }`. A real Typeform payload is nested and includes `form_response.token` and an `answers` array. The adapter should map those fields and use the `token` as the idempotency key. Adding `Typeform-Signature` verification is also planned.
+- **Worker must run as a separate process.** The worker entrypoint does not yet load environment variables or connect to MongoDB on its own; only `src/index.ts` connects to the database. A dedicated worker entrypoint (env + `connectDB()` before processing) is required before the Render Background Worker can process jobs reliably.
+- **Webhook acknowledges before enqueueing.** The route returns `200` before adding the job, so an enqueue failure is not reported to the caller. A future version should enqueue first (or use an outbox) and return `503` on failure.
+- **`controller/` and `middleware/` are scaffolding.** Request handling currently lives in the route; these folders are reserved for validation and signature verification.
+- **`discount_code` model is unused.** It is reserved for future discount-code features.
+- **No graceful shutdown.** The API and worker do not close connections on `SIGTERM` yet, which can interrupt in-flight jobs during a deploy.
+- **Email hardening.** The email HTML interpolates the user's name without escaping, and the Resend request has no timeout yet.
+
+---
+
+## License
+
+ISC
