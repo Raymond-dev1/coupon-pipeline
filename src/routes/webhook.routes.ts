@@ -1,8 +1,9 @@
 import {Router} from 'express'
 import { emailQueue } from '../lib/queue.ts'
+import { validateReferralCodeRequest } from '../middleware/webhook.middleware.ts'
 const router:Router = Router()
 
-router.post('/referral/webhook', async (req:any, res:any) =>{
+router.post('/referral/webhook', validateReferralCodeRequest, async (req:any, res:any) =>{
     res.status(200).json({message:"Webhook received successfully"})
     const {firstname, email, idempotencyKey} = req.body
     

@@ -75,7 +75,8 @@ src/
     index.routes.ts     Combines route modules
     webhook.routes.ts   POST /referral/webhook
   controller/           Reserved for request handlers
-  middleware/           Reserved for middleware (validation, signatures)
+  middleware/
+    webhook.middleware.ts  Validates referral payloads
   services/
     referral.service.ts Creates codes and handles duplicates
     mail.service.ts     Sends the referral email
@@ -83,6 +84,7 @@ src/
     redis.ts            Redis connection
     queue.ts            BullMQ email queue
     mailer.ts           Resend client wrapper
+    shutdown.ts         Graceful shutdown on SIGTERM/SIGINT
   workers/
     email.worker.ts     Processes queued jobs
   models/
@@ -90,6 +92,7 @@ src/
     code.models.ts      Discount code schema (reserved)
   utils/
     code.ts             Referral code generator
+    html.ts             Escapes user input for email HTML
   __tests__/            Unit tests
 ```
 
@@ -117,6 +120,7 @@ Create a `.env` file in the project root. Never commit it.
 | `DATABASE_URL` | Yes | MongoDB connection string. | `mongodb+srv://user:pass@cluster.mongodb.net/coupon-pipeline` |
 | `REDIS_URL` | Yes | Redis URL used by BullMQ. | `redis://127.0.0.1:6379` |
 | `RESEND_API_KEY` | Yes | API key for sending email. | `re_xxxxxxxx` |
+| `RESEND_TIMEOUT_MS` | No | Timeout for the Resend request in milliseconds. Defaults to `10000`. | `10000` |
 
 Example `.env` (use your own values):
 
@@ -216,6 +220,8 @@ Response (`200`):
 
 > The `200` only confirms receipt. The code generation and email happen asynchronously in the worker, so check the worker logs to confirm processing.
 
+The webhook validates `firstname`, `email`, and `idempotencyKey`. If any field is missing or invalid, it returns `400` with a short message.
+
 ---
 
 ## How codes and duplicates are handled
@@ -313,10 +319,8 @@ Manual end-to-end check (with the API and worker both running):
 - **Typeform payload adapter is pending.** The webhook currently expects a flat body: `{ firstname, email, idempotencyKey }`. A real Typeform payload is nested and includes `form_response.token` and an `answers` array. The adapter should map those fields and use the `token` as the idempotency key. Adding `Typeform-Signature` verification is also planned.
 - **Worker must run as a separate process.** The worker entrypoint does not yet load environment variables or connect to MongoDB on its own; only `src/index.ts` connects to the database. A dedicated worker entrypoint (env + `connectDB()` before processing) is required before the Render Background Worker can process jobs reliably.
 - **Webhook acknowledges before enqueueing.** The route returns `200` before adding the job, so an enqueue failure is not reported to the caller. A future version should enqueue first (or use an outbox) and return `503` on failure.
-- **`controller/` and `middleware/` are scaffolding.** Request handling currently lives in the route; these folders are reserved for validation and signature verification.
+- **`controller/` is still scaffolding.** Request handling lives in the route. The `middleware/` folder now holds payload validation; Typeform signature verification is still on the roadmap.
 - **`discount_code` model is unused.** It is reserved for future discount-code features.
-- **No graceful shutdown.** The API and worker do not close connections on `SIGTERM` yet, which can interrupt in-flight jobs during a deploy.
-- **Email hardening.** The email HTML interpolates the user's name without escaping, and the Resend request has no timeout yet.
 
 ---
 

@@ -1,5 +1,6 @@
 import  {sendMail } from "../lib/mailer.ts"
 import User from "../models/users.models.ts"
+import { escapeHtml } from "../utils/html.ts"
 
 interface EmailInput {
     email:string,
@@ -13,9 +14,8 @@ export const sendReferralCode = async ({name, email, code}: EmailInput) =>{
         await sendMail (
             email,
              'Your Referral Code :)',
-            `<h1>Hi ${name}</h1> <p>Your referral code is <strong>${code}</strong></p>`
+            `<h1>Hi ${escapeHtml(name)}</h1> <p>Your referral code is <strong>${escapeHtml(code)}</strong></p>`
         )
-        // await User.findOneAndUpdate({email}, {referral_email_sent:true})
         const claimed = await User.findOneAndUpdate(
            { email, referral_email_sent: { $ne: true } },
   { $set: { referral_email_sent: true } },
@@ -30,6 +30,6 @@ export const sendReferralCode = async ({name, email, code}: EmailInput) =>{
         }
     }catch(error){
         console.error('error in sendReferralCode : ', error)
-        return {success:false, message: 'internal server error', error}
+        throw error
     }
 }

@@ -2,6 +2,7 @@ console.log('Email worker file loaded')
 
 import {Worker } from 'bullmq'
 import { connection}  from  "../lib/redis.ts" 
+import { registerShutdown } from "../lib/shutdown.ts"
 import {sendReferralCode} from "../services/mail.service.ts"
 import {createReferralCode} from "../services/referral.service.ts"
 
@@ -32,5 +33,7 @@ EmailWorker.on("completed", (job  ) => {
 EmailWorker.on("failed", (job, err) => {
   console.log(`job ${job?.id} failed ${err.message}`);
 });
+
+registerShutdown({ worker: EmailWorker, redis: connection })
 
 export default EmailWorker

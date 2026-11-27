@@ -3,6 +3,9 @@ import express from 'express'
 import http from 'http';
 import {connectDB} from './config/db.config.ts'
 import routes from './routes/index.routes.ts'
+import { emailQueue } from './lib/queue.ts'
+import { connection } from './lib/redis.ts'
+import { registerShutdown } from './lib/shutdown.ts'
 
 await connectDB()
 
@@ -27,3 +30,5 @@ app.get("/health",function(req:any, res:any){
 server.listen(PORT , () => {
     console.log(`Server is running on ${PORT}` )
 })
+
+registerShutdown({ server, queue: emailQueue, redis: connection })
