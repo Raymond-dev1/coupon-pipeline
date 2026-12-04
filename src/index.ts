@@ -1,4 +1,5 @@
 import './config/env.ts'
+import "./workers/email.worker.ts"
 import express from 'express'
 import http from 'http';
 import {connectDB} from './config/db.config.ts'
@@ -17,6 +18,9 @@ const  server =http.createServer(app)
 
 
 app.use ('/api', routes)
+// https://coupon-pipeline-server.onrender.com/api/referral/webhook
+
+
 
 app.get("/",function(req:any, res:any){
     res.send("this route works")
