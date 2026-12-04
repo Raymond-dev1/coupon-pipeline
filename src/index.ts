@@ -14,6 +14,7 @@ await connectDB()
 const worker = process.env.RUN_WORKER === 'false'
   ? undefined
   : startWorker()
+  console.log('Worker started')
 
 
 const app: express.Application =express()
