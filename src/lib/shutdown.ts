@@ -5,11 +5,11 @@ import mongoose from 'mongoose'
 type Closeable = { close: () => Promise<void> }
 
 type ShutdownOptions = {
-  server?: Server
-  worker?: Closeable
-  queue?: Closeable
-  redis?: Redis
-  timeoutMs?: number
+  server?: Server | undefined
+  worker?: Closeable | undefined
+  queue?: Closeable | undefined
+  redis?: Redis | undefined
+  timeoutMs?: number | undefined
 }
 
 export function registerShutdown(options: ShutdownOptions): void {
