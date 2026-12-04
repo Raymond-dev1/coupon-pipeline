@@ -1,5 +1,5 @@
 import './config/env.ts'
-import "./workers/email.worker.ts"
+import {startWorker} from "./workers/email.worker.ts"
 import express from 'express'
 import http from 'http';
 import {connectDB} from './config/db.config.ts'
@@ -8,7 +8,13 @@ import { emailQueue } from './lib/queue.ts'
 import { connection } from './lib/redis.ts'
 import { registerShutdown } from './lib/shutdown.ts'
 
+
 await connectDB()
+
+const worker = process.env.RUN_WORKER === 'false'
+  ? undefined
+  : startWorker()
+
 
 const app: express.Application =express()
 app.use(express.json())
@@ -19,7 +25,6 @@ const  server =http.createServer(app)
 
 app.use ('/api', routes)
 // https://coupon-pipeline-server.onrender.com/api/referral/webhook
-
 
 
 app.get("/",function(req:any, res:any){
@@ -35,4 +40,4 @@ server.listen(PORT , () => {
     console.log(`Server is running on ${PORT}` )
 })
 
-registerShutdown({ server, queue: emailQueue, redis: connection })
+registerShutdown({ server, worker, queue: emailQueue, redis: connection })
