@@ -19,7 +19,7 @@ export const sendReferralCode = async ({name, email, code}: EmailInput) =>{
         const claimed = await User.findOneAndUpdate(
            { email, referral_email_sent: { $ne: true } },
   { $set: { referral_email_sent: true } },
-  { new: true },
+  { returnDocument: 'after' },
         )
         if (!claimed) return { success: true, message: 'already sent' }
 

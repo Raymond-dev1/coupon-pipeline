@@ -8,7 +8,8 @@ import {createReferralCode} from "../services/referral.service.ts"
 
 import type { CreateReferralCodeInput } from "../services/referral.service.ts"
 
-const EmailWorker  = new Worker ('email', async (job) => {
+export function startWorker(): Worker{
+  const EmailWorker  = new Worker ('email', async (job) => {
     const {name, email, idempotencyKey, code} =job.data
         switch(job.name){
         case 'send-referral-code':
@@ -23,7 +24,8 @@ const EmailWorker  = new Worker ('email', async (job) => {
               throw new Error(`Unknown job name: : ${job.name}`);
         }
 
-}, {connection})
+}, {connection}
+)
 
 
 EmailWorker.on("completed", (job  ) => {
@@ -33,7 +35,8 @@ EmailWorker.on("completed", (job  ) => {
 EmailWorker.on("failed", (job, err) => {
   console.log(`job ${job?.id} failed ${err.message}`);
 });
+return EmailWorker
+}
 
-registerShutdown({ worker: EmailWorker, redis: connection })
 
-export default EmailWorker
+// registerShutdown({ worker: EmailWorker, redis: connection })
