@@ -10,3 +10,11 @@ export function generateReferralCode(length:number): string {
   }
   return uniqueToken;  
 }
+
+export function referralCode(firstname:string):string {
+  let code = ""
+  // let numbers= [1,2,3,4,5,6,7,8,9,0]
+
+  code = `${firstname.toUpperCase()}` + Math.random().toString().slice(2,8)
+  return code
+}

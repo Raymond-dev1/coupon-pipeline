@@ -1,5 +1,5 @@
 import User from '../models/users.models.ts';
-import { generateReferralCode } from '../utils/code.ts';
+import { generateReferralCode, referralCode} from '../utils/code.ts';
 import { emailQueue } from '../lib/queue.ts';
 
 export const findByEmail = (email: string) => User.findOne({ email });
@@ -29,7 +29,7 @@ export const createReferralCode = async (
       };
     }
 
-    const referral_code = generateReferralCode(6);
+    const referral_code = referralCode(firstname);
     const newUser = await User.create({
       firstname,
       email,
