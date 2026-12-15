@@ -21,7 +21,7 @@ export const sendReferralCode = async ({name, email, code}: EmailInput) =>{
   { $set: { referral_email_sent: true } },
   { returnDocument: 'after' },
         )
-        if (!claimed) return { success: true, message: 'already sent' }
+        if (!claimed) return { success: true, status:409 ,message: 'already sent' }
 
         return{
             status: 200,

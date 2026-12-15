@@ -4,6 +4,7 @@ import {Worker } from 'bullmq'
 import { connection}  from  "../lib/redis.ts" 
 import {sendReferralCode} from "../services/mail.service.ts"
 import {createReferralCode} from "../services/referral.service.ts"
+import {serviceError} from "../utils/error.ts"
 
 import type { CreateReferralCodeInput } from "../services/referral.service.ts"
 
@@ -12,11 +13,12 @@ export function startWorker(): Worker{
     const {name, email, idempotencyKey, code} =job.data
         switch(job.name){
         case 'send-referral-code':
-            await sendReferralCode ({name, email, code})
+             await sendReferralCode ({name, email, code})
             console.log('sendReferralCode job processed')
             break;
         case 'create-referral-code':
-            await createReferralCode ({firstname:name, email, idempotencyKey} as CreateReferralCodeInput)
+            const result = await createReferralCode ({firstname:name, email, idempotencyKey} as CreateReferralCodeInput)
+            serviceError(result.message, result.status)
             console.log('createReferralCode job processed')
             break;
             default:

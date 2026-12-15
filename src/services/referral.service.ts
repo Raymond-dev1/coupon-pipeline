@@ -26,6 +26,7 @@ export const createReferralCode = async (
         status: 200,
         success: false,
         referral_code: existingUser.referral_code,
+        message:'User already exists'
       };
     }
 
