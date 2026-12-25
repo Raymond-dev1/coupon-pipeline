@@ -121,6 +121,9 @@ Create a `.env` file in the project root. Never commit it.
 | `REDIS_URL` | Yes | Redis URL used by BullMQ. | `redis://127.0.0.1:6379` |
 | `RESEND_API_KEY` | Yes | API key for sending email. | `re_xxxxxxxx` |
 | `RESEND_TIMEOUT_MS` | No | Timeout for the Resend request in milliseconds. Defaults to `10000`. | `10000` |
+| `LOG_LEVEL` | No | pino log level (`debug`, `info`, `warn`, `error`). Defaults to `info` in production. | `info` |
+| `SENTRY_DSN` | No | Sentry DSN. Sentry is disabled when unset. | `https://key@o0.ingest.sentry.io/0` |
+| `SENTRY_ENVIRONMENT` | No | Environment label shown in Sentry. Defaults to `NODE_ENV`. | `production` |
 
 Example `.env` (use your own values):
 
@@ -129,9 +132,23 @@ PORT=4000
 DATABASE_URL=mongodb+srv://user:password@cluster.mongodb.net/coupon-pipeline
 REDIS_URL=redis://127.0.0.1:6379
 RESEND_API_KEY=re_xxxxxxxx
+LOG_LEVEL=debug
+# SENTRY_DSN=...
 ```
 
 On Render, set these in the service's **Environment** tab instead of using a file.
+
+### Observability
+
+Logs are structured JSON via pino (`pino-pretty` locally) and go to stdout, where Render captures them. Errors and failed jobs are also sent to Sentry when `SENTRY_DSN` is set.
+
+To enable Sentry (free Developer plan):
+
+1. Create a Node/Express project in Sentry and copy its DSN.
+2. Set `SENTRY_DSN` (and `SENTRY_ENVIRONMENT=production`) on Render.
+3. In Sentry → **Alerts**, add an email rule for new issues (and optionally an error-rate rule).
+
+`GET /health` is a liveness check (process up). `GET /ready` returns `503` when MongoDB or Redis is unavailable.
 
 ---
 

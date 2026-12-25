@@ -1,6 +1,8 @@
 import type { Server } from 'node:http'
 import type { Redis } from 'ioredis'
 import mongoose from 'mongoose'
+import { logger } from './logger.ts'
+import { flushObservability } from '../config/observability.ts'
 
 type Closeable = { close: () => Promise<void> }
 
@@ -18,10 +20,10 @@ export function registerShutdown(options: ShutdownOptions): void {
   const shutdown = async (signal: string): Promise<void> => {
     if (shuttingDown) return
     shuttingDown = true
-    console.log(`${signal} received, shutting down`)
+    logger.info(`${signal} received, shutting down`)
 
     const force = setTimeout(() => {
-      console.error('Shutdown timed out, forcing exit')
+      logger.error('Shutdown timed out, forcing exit')
       process.exit(1)
     }, options.timeoutMs ?? 25_000)
     force.unref()
@@ -49,9 +51,10 @@ export function registerShutdown(options: ShutdownOptions): void {
         await mongoose.connection.close(false)
       }
       clearTimeout(force)
+      await flushObservability()
       process.exit(0)
     } catch (error) {
-      console.error('Error during shutdown:', error)
+      logger.error({ err: error }, 'Error during shutdown')
       process.exit(1)
     }
   }

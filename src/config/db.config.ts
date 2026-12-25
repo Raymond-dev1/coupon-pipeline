@@ -1,12 +1,15 @@
-import dotenv from 'dotenv';
+import './env.ts'
 import mongoose from 'mongoose'
+import { logger } from '../lib/logger.ts'
 
-dotenv.config()
-export const connectDB = async () => {
-    try {
-        await mongoose.connect(process.env.DATABASE_URL!)
-        console.log('MongoDB connected successfully')
-    } catch (error) {
-        console.error('MongoDB connection error:',error)
-    }
+export const connectDB = async (): Promise<void> => {
+  try {
+    await mongoose.connect(process.env.DATABASE_URL!)
+    logger.info('MongoDB connected')
+  } catch (error) {
+    logger.error({ err: error }, 'MongoDB connection error')
+    throw error
+  }
 }
+
+export const isMongoReady = (): boolean => mongoose.connection.readyState === 1

@@ -1,6 +1,7 @@
 import User from '../models/users.models.ts';
 import { generateReferralCode, referralCode} from '../utils/code.ts';
 import { emailQueue } from '../lib/queue.ts';
+import { logger } from '../lib/logger.ts';
 
 export const findByEmail = (email: string) => User.findOne({ email });
 
@@ -22,11 +23,19 @@ export const createReferralCode = async (
     };
 
     if (existingUser) {
+      if (existingUser.referral_code && !existingUser.referral_email_sent) {
+        const job = await emailQueue.add('send-referral-code', {
+          name: existingUser.firstname,
+          email,
+          code: existingUser.referral_code,
+        });
+        logger.info({ jobId: job.id }, 'send-referral-code re-enqueued for existing user');
+      }
+
       return {
         status: 200,
         success: false,
         referral_code: existingUser.referral_code,
-        message:'User already exists'
       };
     }
 
@@ -38,8 +47,8 @@ export const createReferralCode = async (
       idempotent_key: idempotencyKey,
     })
     // job to worker
-    await emailQueue.add('send-referral-code', { name: firstname, email, code: referral_code });
-    console.log('Referral code job added to queue');
+    const job = await emailQueue.add('send-referral-code', { name: firstname, email, code: referral_code });
+    logger.info({ jobId: job.id }, 'send-referral-code enqueued');
 
     return {
       status: 201,
@@ -49,8 +58,7 @@ export const createReferralCode = async (
       newUser,
     };
   } catch (error) {
-    console.error('Error in createReferralCode', error);
-    return { status: 500, success: false, message: 'internal server error' };
+    logger.error({ err: error, email }, 'createReferralCode failed');
+    throw error;
   }
 }
-

@@ -4,6 +4,7 @@ export interface User extends Document {
   firstname: string;
   email: string;
   referral_code?: string;
+  referral_email_sent: boolean;
   idempotent_key: string;
 }
 

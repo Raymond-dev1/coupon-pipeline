@@ -1,14 +1,25 @@
-import {Router} from 'express'
+import { Router } from 'express'
 import { emailQueue } from '../lib/queue.ts'
 import { validateReferralCodeRequest } from '../middleware/webhook.middleware.ts'
-const router:Router = Router()
+import { logger } from '../lib/logger.ts'
 
-router.post('/referral/webhook', validateReferralCodeRequest, async (req:any, res:any) =>{
-    res.status(200).json({message:"Webhook received successfully"})
-    const {firstname, email, idempotencyKey} = req.body
-    
-    await emailQueue.add('create-referral-code', { name:firstname, email, idempotencyKey })
-    console.log('Referral code job added to queue')
+const router: Router = Router()
+
+router.post('/referral/webhook', validateReferralCodeRequest, async (req, res, next) => {
+  try {
+    const { firstname, email, form_response} = req.body
+
+    const job = await emailQueue.add('create-referral-code', {
+      firstname,
+      email,
+      idempotencyKey:form_response.token,
+    })
+    logger.info({ jobId: job.id }, 'create-referral-code enqueued')
+
+    res.status(200).json({ message: 'Webhook received successfully' })
+  } catch (error) {
+    next(error)
+  }
 })
 
 export default router

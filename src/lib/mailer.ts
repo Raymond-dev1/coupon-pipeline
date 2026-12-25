@@ -1,5 +1,5 @@
-import dotenv from "dotenv"
-dotenv.config()
+import '../config/env.ts'
+import { logger } from './logger.ts'
 
 const RESEND_API_KEY = process.env.RESEND_API_KEY!
 const RESEND_TIMEOUT_MS = Number(process.env.RESEND_TIMEOUT_MS ?? 10_000)
@@ -23,7 +23,7 @@ export const sendMail = async (to: string, subject: string, html: string) => {
   const text = await res.text()
 
   if (!res.ok) {
-    console.error('Resend failed to send email:', res.status, text)
+    logger.error({ status: res.status, body: text }, 'Resend request failed')
     throw new Error(`Failed to send email (${res.status})`)
   }
 
@@ -31,7 +31,7 @@ export const sendMail = async (to: string, subject: string, html: string) => {
 
   try {
     const data = JSON.parse(text) as { id?: string }
-    console.log('Email sent:', data.id)
+    logger.info({ emailId: data.id }, 'Email sent')
     return data
   } catch {
     return null
