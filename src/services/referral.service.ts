@@ -25,7 +25,7 @@ export const createReferralCode = async (
     if (existingUser) {
       if (existingUser.referral_code && !existingUser.referral_email_sent) {
         const job = await emailQueue.add('send-referral-code', {
-          name: existingUser.firstname,
+          firstname: existingUser.firstname,
           email,
           code: existingUser.referral_code,
         });
@@ -47,7 +47,7 @@ export const createReferralCode = async (
       idempotent_key: idempotencyKey,
     })
     // job to worker
-    const job = await emailQueue.add('send-referral-code', { name: firstname, email, code: referral_code });
+    const job = await emailQueue.add('send-referral-code', { firstname: firstname, email, code: referral_code });
     logger.info({ jobId: job.id }, 'send-referral-code enqueued');
 
     return {
