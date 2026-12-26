@@ -8,10 +8,8 @@ export const referralSchema = z.object({
     .trim()
     .toLowerCase()
     .email('a valid email is required'),
-  idempotencyKey: z
-    .string({ error: 'idempotencyKey is required' })
-    .trim()
-    .min(1, 'idempotencyKey is required'),
+  form_response: z
+    .object({ error: 'form_response is required' })
 })
 
 export type ReferralPayload = z.infer<typeof referralSchema>
