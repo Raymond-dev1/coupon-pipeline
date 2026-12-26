@@ -9,7 +9,12 @@ export const referralSchema = z.object({
     .toLowerCase()
     .email('a valid email is required'),
   form_response: z
-    .object({ error: 'form_response is required' })
+    .object({ 
+      token:z
+      .string({error: 'token is required'})
+      .trim()
+      .min(1, 'form response is required'),
+}),
 })
 
 export type ReferralPayload = z.infer<typeof referralSchema>
