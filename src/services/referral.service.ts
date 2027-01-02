@@ -21,6 +21,7 @@ export const createReferralCode = async (
     if (idKey) {
       return { status: 409, success: false, message: 'Duplicate request' };
     };
+    logger.info({ email}, 'duplicate request check passed');
 
     if (existingUser) {
       if (existingUser.referral_code && !existingUser.referral_email_sent) {

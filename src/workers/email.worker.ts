@@ -8,6 +8,7 @@ import { captureError } from '../config/observability.ts'
 import type { CreateReferralCodeInput } from '../services/referral.service.ts'
 
 export function startWorker(): Worker {
+  logger.info('email worker started')
   const EmailWorker = new Worker('email', async (job) => {
     const { firstname, email, idempotencyKey, code } = job.data
     try {
@@ -31,7 +32,7 @@ export function startWorker(): Worker {
   }, { connection })
 
   EmailWorker.on('completed', (job) => {
-    logger.debug({ jobId: job.id }, 'Job completed')
+    logger.info({ jobId: job.id }, 'Job completed')
   })
 
   EmailWorker.on('failed', (job, err) => {
