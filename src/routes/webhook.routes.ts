@@ -7,6 +7,9 @@ const router: Router = Router()
 
 router.post('/referral/webhook', validateReferralCodeRequest, async (req, res, next) => {
   try {
+    
+    res.status(200).json({ message: 'Webhook received successfully' })
+    
     const { token, answers } = req.body.form_response
 
     const firstname = answers.find((answer: any) => answer.field?.ref === 'first_name')?.text
