@@ -3,18 +3,26 @@ import { z } from 'zod'
 import { logger } from '../lib/logger.ts'
 
 export const referralSchema = z.object({
-  firstname: z.string({ error: 'firstname is required' }).trim().min(1, 'firstname is required'),
-  email: z
-    .string({ error: 'email is required' })
-    .trim()
-    .toLowerCase()
-    .email('a valid email is required'),
   form_response: z
     .object({ 
       token:z
       .string({error: 'token is required'})
       .trim()
       .min(1, 'form response is required'),
+
+      answers: z
+        .array(z
+          .object(
+          {
+            text:z
+            .string({error: 'firstname is required'})
+            .trim(),
+
+            email:z.email({error: 'a valid email is required'})
+            .trim()
+          }
+        ))
+        .min(2, 'at least 2 answers are required')
 }),
 })
 
