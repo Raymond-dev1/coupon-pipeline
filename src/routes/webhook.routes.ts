@@ -7,7 +7,12 @@ const router: Router = Router()
 
 router.post('/referral/webhook', validateReferralCodeRequest, async (req, res, next) => {
   try {
-    const { firstname, email, form_response} = req.body
+    const {form_response} = req.body
+
+    const {answers } = form_response
+     
+    let firstname  = answers[0]?.text?.trim() 
+    let email = answers[1]?.email?.trim().toLowerCase()
 
     const job = await emailQueue.add('create-referral-code', {
       firstname,
