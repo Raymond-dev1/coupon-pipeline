@@ -211,22 +211,39 @@ To enable Sentry (free Developer plan):
 
 ### `POST /api/referral/webhook`
 
-Request body:
+Request body (Typeform `form_response` webhook):
 
 ```json
 {
-  "firstname": "Ada",
-  "email": "ada@example.com",
-  "idempotencyKey": "form-response-123"
+  "event_id": "01MBAW9R8W20ZX6PBYRFXXPD60",
+  "event_type": "form_response",
+  "form_response": {
+    "form_id": "jDCr2PZy",
+    "token": "cvrg1x6iouktcvrgoxr8u6djjtghwt56",
+    "answers": [
+      {
+        "type": "text",
+        "text": "Ada",
+        "field": { "id": "o9LeY0pVugl4", "type": "short_text", "ref": "first_name" }
+      },
+      {
+        "type": "email",
+        "email": "ada@example.com",
+        "field": { "id": "qmTjbVcQr3gr", "type": "email", "ref": "email_address" }
+      }
+    ]
+  }
 }
 ```
 
-Example request:
+The webhook maps `form_response.token` → `idempotencyKey`, the `first_name` answer → `firstname`, and the `email_address` answer → `email`. Other Typeform fields (`definition`, `ending`, timestamps, etc.) are ignored.
+
+Minimal request for local testing:
 
 ```bash
 curl -X POST http://localhost:4000/api/referral/webhook \
   -H "Content-Type: application/json" \
-  -d '{"firstname":"Ada","email":"ada@example.com","idempotencyKey":"form-response-123"}'
+  -d '{"form_response":{"token":"test-token-1","answers":[{"text":"Ada","field":{"ref":"first_name"}},{"email":"ada@example.com","field":{"ref":"email_address"}}]}}'
 ```
 
 Response (`200`):
@@ -237,7 +254,7 @@ Response (`200`):
 
 > The `200` only confirms receipt. The code generation and email happen asynchronously in the worker, so check the worker logs to confirm processing.
 
-The webhook validates `firstname`, `email`, and `idempotencyKey`. If any field is missing or invalid, it returns `400` with a short message.
+The webhook validates `form_response.token` and requires both a firstname and a valid email answer. If anything is missing or invalid, it returns `400` with a short message.
 
 ---
 
@@ -248,7 +265,7 @@ The webhook validates `firstname`, `email`, and `idempotencyKey`. If any field i
 - **Idempotency:** `idempotent_key` is unique. If the same submission arrives twice (for example, because Typeform retried), the second job is treated as a duplicate and does not create a new user.
 - **One email per user:** `referral_email_sent` is flipped to `true` after the email is sent, so a retried job does not send a second email.
 
-**Recommendation:** use Typeform's `form_response.token` as the `idempotencyKey`. It stays the same across Typeform retries of the same submission. See the roadmap for the adapter that maps the Typeform payload to this shape.
+**Idempotency key:** the webhook uses Typeform's `form_response.token`, which stays the same across Typeform retries of the same submission.
 
 ---
 
@@ -325,18 +342,17 @@ Manual end-to-end check (with the API and worker both running):
 
 1. `curl http://localhost:4000/health` → should return `{"status":"ok", ...}`.
 2. Send a webhook request with the `curl` example above.
-3. Check the API logs for `Referral code job added to queue`.
-4. Check the worker logs for `createReferralCode job processed`, `sendReferralCode job processed`, and `Email sent`.
+3. Check the API logs for `create-referral-code enqueued`.
+4. Check the worker logs for `createReferralCode job processed`, `sendReferralCode job processed`, and `Email sent` (use `LOG_LEVEL=debug` to see the per-job logs).
 5. Check MongoDB for the saved user, and check the inbox for the email.
 
 ---
 
 ## Known limitations / roadmap
 
-- **Typeform payload adapter is pending.** The webhook currently expects a flat body: `{ firstname, email, idempotencyKey }`. A real Typeform payload is nested and includes `form_response.token` and an `answers` array. The adapter should map those fields and use the `token` as the idempotency key. Adding `Typeform-Signature` verification is also planned.
+- **Typeform signature verification is pending.** The webhook validates the payload shape but does not yet verify `Typeform-Signature`, so anyone with the URL could send a request. Add signature verification before exposing it publicly.
 - **Worker must run as a separate process.** The worker entrypoint does not yet load environment variables or connect to MongoDB on its own; only `src/index.ts` connects to the database. A dedicated worker entrypoint (env + `connectDB()` before processing) is required before the Render Background Worker can process jobs reliably.
-- **Webhook acknowledges before enqueueing.** The route returns `200` before adding the job, so an enqueue failure is not reported to the caller. A future version should enqueue first (or use an outbox) and return `503` on failure.
-- **`controller/` is still scaffolding.** Request handling lives in the route. The `middleware/` folder now holds payload validation; Typeform signature verification is still on the roadmap.
+- **`controller/` is still scaffolding.** Request handling lives in the route. The `middleware/` folder holds payload validation; Typeform signature verification is still on the roadmap.
 - **`discount_code` model is unused.** It is reserved for future discount-code features.
 
 ---

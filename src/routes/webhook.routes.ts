@@ -7,17 +7,25 @@ const router: Router = Router()
 
 router.post('/referral/webhook', validateReferralCodeRequest, async (req, res, next) => {
   try {
-    const {form_response} = req.body
+    const { token, answers } = req.body.form_response
 
-    const {answers } = form_response
-     
-    let firstname  = answers[0]?.text?.trim() 
-    let email = answers[1]?.email?.trim().toLowerCase()
+    const firstname = answers.find((answer: any) => answer.field?.ref === 'first_name')?.text
+    const email = answers
+      .find((answer: any) => answer.field?.ref === 'email_address')
+      ?.email?.toLowerCase()
+
+    if (!firstname || !email) {
+      res.status(400).json({
+        success: false,
+        message: 'firstname and email answers are required',
+      })
+      return
+    }
 
     const job = await emailQueue.add('create-referral-code', {
       firstname,
       email,
-      idempotencyKey:form_response.token,
+      idempotencyKey: token,
     })
     logger.info({ jobId: job.id }, 'create-referral-code enqueued')
 
